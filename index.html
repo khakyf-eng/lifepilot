@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LifePilot</title>
+<meta name="claude:search" content="A Persian, right-to-left prototype of a personal life-management assistant. Set up a profile, plan your day, resolve time conflicts, chat with a simulated assistant and keep a journal. Soft green, mobile-first design.">
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f3f5f2;--card:#fff;--ink:#1f2a24;--mut:#66746c;--g:#2f7d5b;--on:#fff;--soft:#e2efe7;--line:#dde4df;--warn:#8a5a0b;--wbg:#fdf0d5;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#141a17;--card:#1d2521;--ink:#e8efea;--mut:#9daca3;--g:#76c69f;--on:#10201a;--soft:#243a30;--line:#2f3a34;--warn:#f0c674;--wbg:#3a2f18}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#141a17;--card:#1d2521;--ink:#e8efea;--mut:#9daca3;--g:#76c69f;--on:#10201a;--soft:#243a30;--line:#2f3a34;--warn:#f0c674;--wbg:#3a2f18}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.8 Vazirmatn,Tahoma,sans-serif}
+main{max-width:480px;margin:auto;padding:20px 16px 100px}
+h1{font-size:1.6rem;font-weight:800;margin:0 0 4px;line-height:1.5}h2{font-size:1.05rem;margin:22px 0 8px}p{margin:4px 0}small,.mut{color:var(--mut)}
+.card{background:var(--card);border-radius:18px;padding:14px;margin:8px 0}
+button,input,select,textarea{font:inherit;color:inherit;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:8px 12px}
+button{cursor:pointer}:focus-visible{outline:2px solid var(--g);outline-offset:2px}
+.pri{background:var(--g);color:var(--on);border-color:var(--g);font-weight:500}.wide{width:100%;padding:13px;margin-top:10px}
+.sel{background:var(--soft);border-color:var(--g);color:var(--g);font-weight:500}
+input[type=text],textarea{width:100%}textarea{min-height:110px;resize:vertical}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.grow{flex:1;min-width:0}
+.task{display:flex;gap:10px;align-items:center;background:var(--card);border:1.5px dashed var(--line);border-radius:14px;padding:8px 10px;margin:8px 0}
+.task.fix{border-style:solid;border-color:var(--g);background:var(--soft)}
+.task.done .t{text-decoration:line-through;opacity:.55}.task button{padding:2px 8px;font-size:.8rem}
+.time{font-weight:800;width:46px}.warn{background:var(--wbg);color:var(--warn)}
+.msg{max-width:85%;padding:9px 13px;border-radius:16px;margin:8px 0;background:var(--card);width:fit-content;white-space:pre-line}
+.me{background:var(--g);color:var(--on);margin-inline-start:auto}
+nav{position:fixed;bottom:0;inset-inline:0;display:flex;justify-content:center;background:var(--card);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
+nav button{border:0;flex:1;max-width:96px;font-size:.75rem;padding:8px 2px}
+.compass{width:96px;height:96px;border-radius:50%;background:var(--soft);display:grid;place-items:center;margin:40px auto 20px;font-size:44px;color:var(--g)}
+</style></head><body><div id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<script>
+const html=htm.bind(React.createElement),{useState,useEffect,useRef}=React;
+const fa=s=>String(s).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d]);
+const mins=t=>+t.slice(0,2)*60+ +t.slice(3),hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+const dayKey=(n=0)=>{const d=new Date();d.setDate(d.getDate()+n);return d.toLocaleDateString('en-CA')};
+const faDate=(k)=>new Date(k+'T12:00').toLocaleDateString('fa-IR',{weekday:'long',day:'numeric',month:'long'});
+const uid=()=>Math.random().toString(36).slice(2,9);
+const T=(title,time,dur,pri,fixed,day=0)=>({id:uid(),title,time,dur,pri,fixed,day:dayKey(day),done:false});
+const sample=()=>[T('جلسه‌ی کاری','09:00',60,'بالا',true),T('خرید خانه','09:30',45,'متوسط',false),T('جلسه‌ی مرور پروژه','14:00',45,'بالا',true),T('آماده‌کردن شام','19:00',60,'متوسط',false),T('وقت با خانواده','19:30',60,'بالا',false),T('استراحت','21:30',30,'کم',false)];
+const PR={'بالا':0,'متوسط':1,'کم':2};
+function load(){try{return JSON.parse(localStorage.getItem('lifepilot'))}catch(e){return null}}
+const fresh=()=>({user:null,tasks:sample(),energy:'متوسط',journal:[],chat:[]});
+
+/* first free slot for a flexible task on its day */
+function freeSlot(task,all){
+ const busy=all.filter(t=>t.id!==task.id&&t.day===task.day&&!t.done).map(t=>[mins(t.time),mins(t.time)+t.dur]);
+ const fits=s=>busy.every(([a,b])=>s+task.dur<=a||s>=b);
+ for(let s=Math.ceil(mins(task.time)/15)*15;s+task.dur<=1440;s+=15)if(fits(s))return hm(s);
+ for(let s=420;s<mins(task.time);s+=15)if(fits(s))return hm(s);
+ return null;
+}
+function conflicts(all,day){
+ const l=all.filter(t=>t.day===day&&!t.done).sort((a,b)=>mins(a.time)-mins(b.time)),out=[];
+ l.forEach((a,i)=>l.slice(i+1).forEach(b=>{
+  if(mins(b.time)>=mins(a.time)+a.dur)return;
+  if(a.fixed&&b.fixed)return out.push({a,b});
+  const move=a.fixed?b:b.fixed?a:(PR[a.pri]<PR[b.pri]?a:b);
+  if(!out.some(c=>c.move&&c.move.id===move.id))out.push({a,b,move,to:freeSlot(move,all)});
+ }));return out;
+}
+
+const STEPS=[
+ {title:'بیایید آشنا شویم',q:[['name','اسمت چیست؟'],['family','وضعیت خانوادگی',['مجرد','متأهل','دارای فرزند','زندگی با خانواده']]]},
+ {title:'کار و زمان',q:[['work','وضعیت کاری',['کارمند','فریلنسر','کسب‌وکار شخصی','دانشجو','خانه‌دار']],['hours','ساعت کاری',['۸ تا ۱۶','۹ تا ۱۷','شیفتی','انعطاف‌پذیر']]]},
+ {title:'چه چیزی برایت مهم است؟',q:[['interests','علاقه‌مندی‌ها',['ورزش','مطالعه','آشپزی','طبیعت','موسیقی','یادگیری'],true],['priorities','اولویت‌های روزانه',['کار','خانواده','سلامت','استراحت','رشد فردی'],true]]},
+ {title:'سبک برنامه‌ریزی',q:[['style','کدام به تو نزدیک‌تر است؟',['منظم و دقیق','منعطف و آزاد','فقط سه کار مهم']]]}];
+
+function Onboarding({done}){
+ const[step,setStep]=useState(-1),[u,setU]=useState({interests:[],priorities:[]});
+ if(step<0)return html`<main style=${{textAlign:'center'}}><div class="compass">✦</div><h1>به LifePilot خوش آمدی</h1><p class="mut">دستیار شخصی تو برای اینکه کار و زندگی آرام‌تر کنار هم جا بگیرند.</p><button class="pri wide" onClick=${()=>setStep(0)}>شروع کنیم</button><p><small>چهار قدم کوتاه، حدود یک دقیقه</small></p></main>`;
+ const s=STEPS[step],ok=step>0||(u.name||'').trim();
+ return html`<main><small>قدم ${fa(step+1)} از ${fa(4)}</small><h1>${s.title}</h1>
+ ${s.q.map(([k,label,opts,multi])=>html`<div class="card" key=${k}><p>${label}</p>${opts?html`<div class="row">${opts.map(o=>{const on=multi?u[k].includes(o):u[k]===o;return html`<button key=${o} class=${on?'sel':''} aria-pressed=${on} onClick=${()=>setU({...u,[k]:multi?(on?u[k].filter(x=>x!==o):[...u[k],o]):o})}>${o}</button>`})}</div>`:html`<input type="text" value=${u[k]||''} placeholder="مثلاً سارا" onInput=${e=>setU({...u,[k]:e.target.value})}/>`}</div>`)}
+ <button class="pri wide" disabled=${!ok} onClick=${()=>step<3?setStep(step+1):done(u)}>${step<3?'ادامه':'ساختن برنامه‌ی من'}</button>
+ <button class="wide" onClick=${()=>setStep(step-1)}>برگشت</button></main>`;
+}
+
+function Planner({d,set,day}){
+ const[f,setF]=useState(null);
+ const list=d.tasks.filter(t=>t.day===day).sort((a,b)=>mins(a.time)-mins(b.time));
+ const upd=(id,p)=>set(x=>({...x,tasks:x.tasks.map(t=>t.id===id?{...t,...p}:t)}));
+ const save=()=>{if(!f.title.trim()||!f.time)return;set(x=>({...x,tasks:f.id?x.tasks.map(t=>t.id===f.id?f:t):[...x.tasks,{...f,id:uid()}]}));setF(null)};
+ const field=(k,v)=>setF({...f,[k]:v});
+ const row=t=>html`<div key=${t.id} class=${'task'+(isWork(t)?' work':'')+(t.fixed?' fix':'')+(t.done?' done':'')}>
+  <input type="checkbox" checked=${t.done} aria-label="انجام شد" onChange=${()=>upd(t.id,{done:!t.done})}/>
+  <span class="time">${fa(t.time)}</span><div class="grow t">${t.title}<br/><small>${fa(t.dur)} دقیقه، اولویت ${t.pri}</small></div>
+  <button onClick=${()=>setF({...t})}>ویرایش</button><button aria-label="حذف" onClick=${()=>{set(x=>({...x,tasks:x.tasks.filter(y=>y.id!==t.id)}));if(f&&f.id===t.id)setF(null)}}>حذف</button></div>`;
+ return html`<div>
+ ${conflicts(d.tasks,day).map(c=>html`<div class="card warn" key=${c.a.id+c.b.id}><b>تداخل زمانی:</b> «${c.a.title}» و «${c.b.title}»
+  ${c.move?(c.to?html`<p>پیشنهاد: «${c.move.title}» به ساعت ${fa(c.to)} برود. قرارهای ثابت تغییر نمی‌کنند.</p><button onClick=${()=>upd(c.move.id,{time:c.to})}>جابه‌جا کن</button>`:html`<p>امروز جای خالی نیست.</p><button onClick=${()=>upd(c.move.id,{day:addDays(day,1)})}>به روز بعد ببر</button>`):html`<p>هر دو ثابت‌اند؛ خودت تصمیم بگیر کدام تغییر کند.</p>`}</div>`)}
+ ${f?html`<div class="card"><input type="text" placeholder="عنوان کار" value=${f.title} onInput=${e=>field('title',e.target.value)}/>
+  <div class="row" style=${{marginTop:8}}><input type="time" aria-label="ساعت" value=${f.time} onInput=${e=>field('time',e.target.value)}/>
+  <select aria-label="مدت" value=${f.dur} onChange=${e=>field('dur',+e.target.value)}>${[...new Set([15,30,45,60,90,120,f.dur])].map(n=>html`<option key=${n} value=${n}>${fa(n)} دقیقه</option>`)}</select>
+  <select aria-label="اولویت" value=${f.pri} onChange=${e=>field('pri',e.target.value)}>${Object.keys(PR).map(p=>html`<option key=${p} value=${p}>اولویت ${p}</option>`)}</select>
+  <label><input type="checkbox" checked=${isWork(f)} onChange=${e=>field('work',e.target.checked)}/> کاری</label><label><input type="checkbox" checked=${f.fixed} onChange=${e=>field('fixed',e.target.checked)}/> قرار ثابت</label></div>
+  <div class="row" style=${{marginTop:8}}><button class="pri" onClick=${save}>ذخیره</button><button onClick=${()=>setF(null)}>انصراف</button></div></div>`
+ :html`<button class="pri wide" onClick=${()=>setF({title:'',time:'12:00',dur:30,pri:'متوسط',fixed:false,day,done:false})}>افزودن کار</button>`}
+ <h2>قرارهای ثابت</h2>${list.filter(t=>t.fixed).map(row)}${!list.some(t=>t.fixed)&&html`<p class="mut">قرار ثابتی نداری.</p>`}
+ <h2>کارهای منعطف</h2>${list.filter(t=>!t.fixed).map(row)}${!list.some(t=>!t.fixed)&&html`<p class="mut">هنوز کاری نیست. یک کار اضافه کن.</p>`}</main>`;
+}
+
+function Journal({d,set}){
+ const[text,setText]=useState(''),[mood,setMood]=useState('😊');
+ return html`<main><h1>دفتر روزانه</h1><p class="mut">نوشته‌ها فقط در مرورگر همین دستگاه ذخیره می‌شوند.</p><div class="card">
+ <div class="row">${['😊','😌','😐','😔','😫'].map(m=>html`<button key=${m} class=${mood===m?'sel':''} onClick=${()=>setMood(m)}>${m}</button>`)}</div>
+ <textarea aria-label="یادداشت امروز" style=${{marginTop:8}} value=${text} placeholder="امروز چطور گذشت؟ چه حسی داری؟" onInput=${e=>setText(e.target.value)}></textarea>
+ <button class="pri wide" disabled=${!text.trim()} onClick=${()=>{set(x=>({...x,journal:[{id:uid(),day:dayKey(),mood,text},...x.journal]}));setText('')}}>ذخیره‌ی یادداشت</button></div>
+ ${d.journal.map(j=>html`<div class="card" key=${j.id}><div class="row"><span>${j.mood}</span><small class="grow">${faDate(j.day)}</small><button onClick=${()=>set(x=>({...x,journal:x.journal.filter(y=>y.id!==j.id)}))}>حذف</button></div><p style=${{whiteSpace:'pre-wrap'}}>${j.text}</p></div>`)}</main>`;
+}
+
+function Home({d,set,go}){
+ const today=d.tasks.filter(t=>t.day===dayKey()).sort((a,b)=>mins(a.time)-mins(b.time));
+ const now=new Date(),h=now.getHours(),nm=h*60+now.getMinutes();
+ let plan=today.filter(t=>!t.done);
+ if(d.user.style==='فقط سه کار مهم'||d.energy==='کم')plan=[...plan].sort((a,b)=>b.fixed-a.fixed||PR[a.pri]-PR[b.pri]).slice(0,3).sort((a,b)=>mins(a.time)-mins(b.time));
+ const meet=today.filter(t=>t.fixed&&!t.done&&mins(t.time)+t.dur>nm),n=conflicts(d.tasks,dayKey()).length;
+ const tip=d.energy==='کم'?'امروز فقط کارهای ضروری را نگه دار و زودتر استراحت کن.':d.energy==='زیاد'?'انرژی خوبی داری؛ سخت‌ترین کار را اول انجام بده.':d.user.priorities.includes('خانواده')?'وقتِ خانواده را مثل یک قرار مهم نگه دار.':'بین کارها پنج دقیقه نفس تازه کن.';
+ return html`<main><div class="hero row"><div class="grow"><h1>${h<12?'صبح بخیر':h<18?'روز بخیر':'شب بخیر'}، ${d.user.name}</h1><p>${faDate(dayKey())}</p></div><${Avatar} u=${d.user}/></div>
+ <div class="card"><p>سطح انرژی‌ات چطور است؟</p><div class="row">${['کم','متوسط','زیاد'].map(e=>html`<button key=${e} class=${'grow'+(d.energy===e?' sel':'')} onClick=${()=>set(x=>({...x,energy:e}))}>${e}</button>`)}</div></div>
+ <button class="pri wide" onClick=${()=>go(2)}>✦ گفت‌وگو با LifePilot</button>
+ <div class="card"><b>پیشنهاد من</b><p>${tip}</p></div>
+ ${n>0&&html`<div class="card warn">${fa(n)} تداخل در برنامه‌ی امروز هست. <button onClick=${()=>go(1)}>بررسی</button></div>`}
+ <${RoCard} d=${d} go=${go}/><h2>برنامه‌ی پیشنهادی امروز</h2>${plan.map(t=>html`<div key=${t.id} class=${'task'+(t.fixed?' fix':'')}><span class="time">${fa(t.time)}</span><span class="grow">${t.title}</span></div>`)}${!plan.length&&html`<p class="mut">کاری باقی نمانده است.</p>`}
+ <button onClick=${()=>go(1)}>ویرایش برنامه</button>
+ <h2>جلسه‌های پیش رو</h2>${meet.map(t=>html`<div class="card" key=${t.id}>${fa(t.time)}، ${t.title}</div>`)}${!meet.length&&html`<p class="mut">جلسه‌ی دیگری برای امروز نداری.</p>`}<${Days} d=${d} set=${set} go=${go}/></main>`;
+}
+
+function Profile({d,set}){
+ const[ask,setAsk]=useState(false),u=d.user;
+ return html`<main><h1>پروفایل</h1><div class="card">${STEPS.flatMap(s=>s.q).map(([k,l])=>html`<p key=${k}><small>${k==='name'?'نام':k==='style'?'سبک برنامه‌ریزی':l}</small><br/>${[].concat(u[k]||[]).join('، ')||'ثبت نشده'}</p>`)}</div>
+ ${ask?html`<div class="card warn"><p>همه‌ی برنامه‌ها، گفت‌وگوها و یادداشت‌ها پاک شوند؟</p><div class="row"><button onClick=${()=>set(()=>fresh())}>بله، پاک کن</button><button onClick=${()=>setAsk(false)}>انصراف</button></div></div>`:html`<button class="wide" onClick=${()=>setAsk(true)}>شروع دوباره</button>`}</main>`;
+}
+
+function App(){
+ const[d,set]=useState(()=>load()||fresh()),[tab,setTab]=useState(0);
+ useEffect(()=>{try{localStorage.setItem('lifepilot',JSON.stringify(d))}catch(e){}},[d]);
+ const go=i=>{setTab(i);scrollTo(0,0)};
+ if(!d.user)return html`<${Onboarding} done=${u=>{set(x=>({...x,user:u}));go(0)}}/>`;
+ const V=[Home,Planner,Chat,Journal,Profile][tab];
+ return html`<div><${V} d=${d} set=${set} go=${go}/><nav>${['خانه','برنامه من','گفت‌وگو','دفتر روزانه','پروفایل'].map((n,i)=>html`<button key=${n} class=${tab===i?'sel':''} onClick=${()=>go(i)}>${n}</button>`)}</nav></div>`;
+}
+const addDays=(k,n)=>{const x=new Date(k+'T12:00');x.setDate(x.getDate()+n);return x.toLocaleDateString('en-CA')};
+const isWork=t=>t.work??/جلسه|پروژه|کاری/.test(t.title);
+const Avatar=({u})=>u.photo?html`<img class="av" src=${u.photo} alt="عکس پروفایل"/>`:html`<div class="av">${(u.name||'؟')[0]}</div>`;
+
+STEPS.splice(0,2,
+ {title:'بیایید آشنا شویم',q:[['name','اسمت چیست؟'],['family','وضعیت تأهل',['مجرد','متأهل']],['children','فرزند داری؟',['دارم','ندارم'],false,u=>u.family==='متأهل'],['living','با چه کسی زندگی می‌کنی؟',['با خانواده','با همسر و فرزندان','تنها','با هم‌خانه','سایر']]]},
+ {title:'کار و زمان',q:[['work','وضعیت کاری',['کارمند','فریلنسر','کسب‌وکار شخصی','دانشجو','خانه‌دار','سایر']],['hours','ساعت کاری',['۸ تا ۱۶','۹ تا ۱۷','شیفتی','انعطاف‌پذیر']]]});
+STEPS[3]={title:'سبک برنامه‌ریزی',q:[['style','کدام به تو نزدیک‌تر است؟',['دقیق با ساعت مشخص','منعطف','ترکیبی از هر دو','هنوز مطمئن نیستم']],['note','توضیح بیشتر (اختیاری)']]};
+
+function Onboarding({done,init}){
+ const[step,setStep]=useState(init?0:-1),[u,setU]=useState({interests:[],priorities:[],...init});
+ if(step<0)return html`<main style=${{textAlign:'center'}}><div class="compass">✦</div><h1>به LifePilot خوش آمدی</h1><p class="mut">دستیار شخصی تو برای کار و زندگی آرام‌تر.</p><button class="pri wide" onClick=${()=>setStep(0)}>شروع کنیم</button></main>`;
+ const s=STEPS[step];
+ return html`<main><small>قدم ${fa(step+1)} از ${fa(4)}</small><h1>${s.title}</h1>${s.q.filter(q=>!q[4]||q[4](u)).map(([k,label,opts,multi])=>html`<div class="card" key=${k}><p>${label}</p>${opts?html`<div class="row">${opts.map(o=>{const on=multi?u[k].includes(o):u[k]===o;return html`<button key=${o} class=${on?'sel':''} onClick=${()=>setU({...u,[k]:multi?(on?u[k].filter(x=>x!==o):[...u[k],o]):o})}>${o}</button>`})}</div>`:html`<input type="text" value=${u[k]||''} onInput=${e=>setU({...u,[k]:e.target.value})}/>`}</div>`)}
+ <button class="pri wide" disabled=${!(u.name||'').trim()} onClick=${()=>step<3?setStep(step+1):done({...u,children:u.family==='متأهل'?u.children:''})}>${step<3?'ادامه':'ذخیره'}</button>${step>0&&html`<button class="wide" onClick=${()=>setStep(step-1)}>برگشت</button>`}</main>`;
+}
+
+function Cal({d,set}){
+ const[v,setV]=useState('روز'),[day,setDay]=useState(dayKey());
+ const part=(k,o)=>new Date(k+'T12:00').toLocaleDateString('fa-IR',o);
+ const num=k=>+new Date(k+'T12:00').toLocaleDateString('en-US-u-ca-persian',{day:'numeric'});
+ const on=k=>d.tasks.filter(t=>t.day===k).sort((a,b)=>mins(a.time)-mins(b.time));
+ const first=addDays(day,1-num(day)),month=[first];
+ while(num(addDays(month[month.length-1],1))!==1)month.push(addDays(month[month.length-1],1));
+ const sat=k=>(new Date(k+'T12:00').getDay()+1)%7;
+ const move=n=>setDay(v==='ماه'?(n>0?addDays(month[month.length-1],1):addDays(first,-1)):addDays(day,v==='هفته'?7*n:n));
+ const open=k=>{setDay(k);setV('روز')};
+ const item=t=>html`<div key=${t.id} class=${'task'+(t.fixed?' fix':'')+(isWork(t)?' work':'')+(t.done?' done':'')}><span class="time">${fa(t.time)}</span><span class="grow t">${t.title}</span><small>${isWork(t)?'کاری':'شخصی'}</small></div>`;
+ const group=k=>html`<div key=${k}><button onClick=${()=>open(k)}>${faDate(k)}</button>${on(k).map(item)}</div>`;
+ return html`<main><h1>برنامه‌ی من</h1><div class="row">${['روز','هفته','ماه','پیش رو'].map(n=>html`<button key=${n} class=${v===n?'sel':''} onClick=${()=>setV(n)}>${n}</button>`)}</div>
+ ${v!=='پیش رو'&&html`<div class="row" style=${{marginTop:8}}><button onClick=${()=>move(-1)}>قبلی</button><b class="grow" style=${{textAlign:'center'}}>${v==='ماه'?part(day,{month:'long',year:'numeric'}):faDate(day)}</b><button onClick=${()=>move(1)}>بعدی</button></div><button onClick=${()=>setDay(dayKey())}>برو به امروز</button>`}
+ ${v==='روز'&&html`<${Planner} key=${day} d=${d} set=${set} day=${day}/>`}
+ ${v==='هفته'&&[0,1,2,3,4,5,6].map(i=>group(addDays(day,i-sat(day))))}
+ ${v==='ماه'&&html`<div class="grid">${['ش','ی','د','س','چ','پ','ج'].map(x=>html`<small key=${x}>${x}</small>`)}${Array(sat(first)).fill().map((_,i)=>html`<i key=${i}></i>`)}${month.map(k=>html`<button key=${k} class=${k===dayKey()?'sel':''} onClick=${()=>open(k)}>${fa(num(k))}<br/><small>${on(k).some(isWork)?'◆':''}${on(k).some(t=>!isWork(t))?'●':''}</small></button>`)}</div><small>◆ کاری، ● شخصی</small>`}
+ ${v==='پیش رو'&&[...new Set(d.tasks.filter(t=>t.day>=dayKey()&&!t.done).map(t=>t.day))].sort().map(group)}</main>`;
+}
+
+const CATS={'کتاب':['نویسنده','ژانر','صفحه‌ی خوانده','کل صفحات','هدف مطالعه'],'ورزش':['برنامه‌ی تمرین','هدف','درصد پیشرفت'],'موسیقی':['هنرمند یا آلبوم','سبک'],'فیلم و سریال':['فصل','قسمت','درصد پیشرفت'],'سفر':['یادداشت'],'هنر':['یادداشت'],'آشپزی':['یادداشت'],'یادگیری':['یادداشت'],'طبیعت':['یادداشت'],'سایر':['یادداشت']};
+const STAT=['در جریان','تمام‌شده','برای بعد'];
+const LIFE=[['کتاب','کتاب نمونه',{'صفحه‌ی خوانده':'80','کل صفحات':'200'}],['ورزش','پیاده‌روی (نمونه)',{'برنامه‌ی تمرین':'سه روز در هفته'}],['فیلم و سریال','سریال نمونه',{'فصل':'1','قسمت':'3'}]].map(([cat,title,x],i)=>({id:'s'+i,cat,title,x,status:STAT[0]}));
+const num2=s=>+String(s||'').replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c));
+const pct=a=>Math.min(100,a.cat==='کتاب'?100*num2(a.x['صفحه‌ی خوانده'])/num2(a.x['کل صفحات']):num2(a.x['درصد پیشرفت']))||0;
+const Bar=({a})=>pct(a)>0&&html`<progress max="100" value=${pct(a)}></progress>`;
+
+function Life({d,set}){
+ const[f,setF]=useState(null),life=d.life||LIFE;
+ const save=()=>{if(!f.title.trim())return;set(x=>{const l=x.life||LIFE;return {...x,life:f.id?l.map(a=>a.id===f.id?f:a):[...l,{...f,id:uid()}]}});setF(null)};
+ return html`<main><h1>زندگی من</h1><h2>علاقه‌مندی‌ها</h2><div class="row">${Object.keys(CATS).map(c=>{const l=d.user.interests||[],on=l.includes(c);return html`<button key=${c} class=${on?'sel':''} onClick=${()=>set(x=>({...x,user:{...x.user,interests:on?l.filter(i=>i!==c):[...l,c]}}))}>${c}</button>`})}</div><h2>فعالیت‌های من</h2>
+ ${f?html`<div class="card"><select value=${f.cat} onChange=${e=>setF({...f,cat:e.target.value,x:{}})}>${Object.keys(CATS).map(c=>html`<option key=${c}>${c}</option>`)}</select><select value=${f.status} onChange=${e=>setF({...f,status:e.target.value})}>${STAT.map(c=>html`<option key=${c}>${c}</option>`)}</select><input type="text" placeholder="عنوان" value=${f.title} onInput=${e=>setF({...f,title:e.target.value})}/>${CATS[f.cat].map(k=>html`<input type="text" key=${k} placeholder=${k} value=${f.x[k]||''} onInput=${e=>setF({...f,x:{...f.x,[k]:e.target.value}})}/>`)}<div class="row"><button class="pri" onClick=${save}>ذخیره</button><button onClick=${()=>setF(null)}>انصراف</button></div></div>`:html`<button class="pri wide" onClick=${()=>setF({cat:'کتاب',title:'',status:STAT[0],x:{}})}>افزودن فعالیت</button>`}
+ ${life.map(a=>html`<div class="card" key=${a.id}><b>${a.title}</b><p class="mut">${a.cat}، ${a.status}</p>${Object.entries(a.x).filter(e=>e[1]).map(([k,v])=>html`<small key=${k}>${k}: ${v}<br/></small>`)}<${Bar} a=${a}/><div class="row"><button onClick=${()=>setF(a)}>ویرایش</button><button onClick=${()=>set(x=>({...x,life:(x.life||LIFE).filter(y=>y.id!==a.id)}))}>حذف</button></div></div>`)}</main>`;
+}
+
+function Days({d,set,go}){
+ const[hide,setHide]=useState([]),life=d.life||LIFE,cur=life.filter(a=>a.status===STAT[0]);
+ const n=new Date(),now=Math.ceil((n.getHours()*60+n.getMinutes())/15)*15;
+ const add=(title,dur)=>{const t=T(title,hm(Math.min(now,1425)),dur,'کم',false),s=freeSlot(t,d.tasks);if(!s||mins(s)<now)return alert2();set(x=>({...x,tasks:[...x.tasks,{...t,time:s,work:false}]}))};
+ const[msg,setMsg]=useState(''),alert2=()=>setMsg('امروز جای خالی مناسبی نمانده است.');
+ const has=s=>d.tasks.some(t=>t.day===dayKey()&&t.title.includes(s));
+ const book=cur.find(a=>a.cat==='کتاب'),gym=cur.find(a=>a.cat==='ورزش'),done=life.find(a=>a.cat==='فیلم و سریال'&&a.status===STAT[1]),next=life.find(a=>a.cat==='فیلم و سریال'&&a.status===STAT[2]);
+ const tips=[book&&!has(book.title)&&['۱۵ دقیقه برای «'+book.title+'» وقت بگذاری؟','خواندن '+book.title,15],gym&&!has(gym.title)&&['«'+gym.title+'» امروز در برنامه نیست. اضافه کنم؟',gym.title,30],done&&next&&['«'+done.title+'» تمام شد. «'+next.title+'» از فهرست خودت را شروع کنی؟','تماشای '+next.title,45]].filter(t=>t&&!hide.includes(t[1]));
+ return html`<div><h2>این روزهای من</h2><div class="duo">${cur.slice(0,4).map(a=>html`<button class="card" key=${a.id} onClick=${()=>go(5)}><small>${a.cat}</small><br/><b>${a.title}</b><${Bar} a=${a}/></button>`)}</div>${tips.slice(0,1).map(t=>html`<div class="card" key=${t[1]}><p>${t[0]}</p><div class="row"><button class="pri" onClick=${()=>add(t[1],t[2])}>افزودن به برنامه</button><button onClick=${()=>setHide([...hide,t[1]])}>الان نه</button></div></div>`)}<p>${msg}</p></div>`;
+}
+
+function Contacts({d,set}){
+ const blank={name:'',phone:'',group:'شخصی'};
+ const[f,setF]=useState(blank),[sel,setSel]=useState([]),[text,setText]=useState(''),[stage,setStage]=useState(0),list=d.contacts||[],to=list.filter(c=>sel.includes(c.id));
+ const save=()=>{if(!f.name.trim()||!f.phone.trim())return;set(x=>{const l=x.contacts||[];return {...x,contacts:f.id?l.map(c=>c.id===f.id?f:c):[...l,{...f,id:uid()}]}});setF(blank);setStage(0)};
+ return html`<main><h1>مخاطبین من</h1><div class="card"><input type="text" placeholder="نام" value=${f.name} onInput=${e=>setF({...f,name:e.target.value})}/><input type="text" inputMode="tel" dir="ltr" placeholder="شماره‌ی تلفن" value=${f.phone} onInput=${e=>setF({...f,phone:e.target.value})}/><div class="row">${['شخصی','کاری'].map(g=>html`<button key=${g} class=${f.group===g?'sel':''} onClick=${()=>setF({...f,group:g})}>${g}</button>`)}<button class="pri" onClick=${save}>ذخیره</button></div></div>
+ ${['شخصی','کاری'].map(g=>html`<div key=${g}><h2>${g}</h2>${list.filter(c=>c.group===g).map(c=>html`<div class="task" key=${c.id}><input type="checkbox" checked=${sel.includes(c.id)} onChange=${()=>{setSel(sel.includes(c.id)?sel.filter(i=>i!==c.id):[...sel,c.id]);setStage(0)}}/><span class="grow">${c.name}<br/><small dir="ltr">${c.phone}</small></span><button onClick=${()=>setF(c)}>ویرایش</button><button onClick=${()=>{set(x=>({...x,contacts:x.contacts.filter(y=>y.id!==c.id)}));setStage(0)}}>حذف</button></div>`)}</div>`)}
+ <h2>پیامک گروهی</h2><textarea value=${text} placeholder="متن پیام" onInput=${e=>{setText(e.target.value);setStage(0)}}></textarea><button class="wide" disabled=${!to.length||!text.trim()} onClick=${()=>setStage(1)}>پیش‌نمایش</button>
+ ${stage>0&&to.length>0&&html`<div class="card"><b>گیرندگان:</b><p>${to.map(c=>c.name+' ('+c.phone+')').join('، ')}</p><b>متن:</b><p style=${{whiteSpace:'pre-wrap'}}>${text}</p>${stage===1?html`<button class="pri" onClick=${()=>setStage(2)}>تأیید (آزمایشی)</button>`:html`<p class="warn card">تأیید شد، اما هیچ پیامکی ارسال نشد. سرویس پیامک هنوز متصل نیست.</p>`}</div>`}</main>`;
+}
+
+function Profile({d,set,go}){
+ const[ask,setAsk]=useState(false),[edit,setEdit]=useState(false),[err,setErr]=useState(''),u=d.user;
+ const photo=p=>set(x=>({...x,user:{...x.user,photo:p}}));
+ const pick=e=>{const file=e.target.files[0];e.target.value='';if(!file)return;const i=new Image(),r=new FileReader();i.onload=()=>{const c=document.createElement('canvas'),s=Math.min(i.width,i.height);c.width=c.height=200;c.getContext('2d').drawImage(i,(i.width-s)/2,(i.height-s)/2,s,s,0,0,200,200);photo(c.toDataURL('image/jpeg',.8));setErr('')};i.onerror=()=>setErr('این تصویر خوانده نشد.');r.onload=()=>i.src=r.result;r.readAsDataURL(file)};
+ if(edit)return html`<${Onboarding} init=${u} done=${n=>{set(x=>({...x,user:n}));setEdit(false)}}/>`;
+ return html`<main><h1>پروفایل</h1><div class="card row"><${Avatar} u=${u}/><label class="sel card">${u.photo?'تغییر عکس':'افزودن عکس'}<input type="file" accept="image/*" hidden onChange=${pick}/></label>${u.photo&&html`<button onClick=${()=>photo('')}>حذف عکس</button>`}<p>${err}</p></div><button class="wide" onClick=${()=>go(6)}>مخاطبین من</button><div class="card">${STEPS.flatMap(s=>s.q).map(([k,l])=>[].concat(u[k]||[]).length>0&&html`<p key=${k}><small>${k==='name'?'نام':l}</small><br/>${[].concat(u[k]).join('، ')}</p>`)}</div><button class="wide" onClick=${()=>setEdit(true)}>ویرایش پاسخ‌ها</button>${ask?html`<div class="card warn"><p>همه‌ی اطلاعات پاک شود؟</p><button onClick=${()=>set(()=>fresh())}>بله، پاک کن</button> <button onClick=${()=>setAsk(false)}>انصراف</button></div>`:html`<button class="wide" onClick=${()=>setAsk(true)}>شروع دوباره</button>`}</main>`;
+}
+
+function App(){
+ const[d,set]=useState(()=>load()||fresh()),[tab,setTab]=useState(0),[err,setErr]=useState(false);
+ useEffect(()=>{try{localStorage.setItem('lifepilot',JSON.stringify(d));setErr(false)}catch(e){setErr(true)}},[d]);
+ const go=i=>{setTab(i);scrollTo(0,0)};
+ if(!d.user)return html`<${Onboarding} done=${u=>{set(x=>({...x,user:u}));go(0)}}/>`;
+ const V=[Home,Cal,Chat,Journal,Profile,Life,Contacts,Work][tab];
+ return html`<div>${err&&html`<p class="warn card">ذخیره‌سازی ممکن نشد؛ تغییرات با بستن صفحه از بین می‌روند.</p>`}<${V} d=${d} set=${set} go=${go}/><nav>${[['خانه',0,'⌂'],['برنامه من',1,'▦'],['گفت‌وگو',2,'✦'],['دفتر روزانه',3,'✎'],['زندگی من',5,'♡'],['پروفایل',4,'◉']].map(([n,i,ic])=>html`<button key=${n} class=${tab===i?'sel':''} onClick=${()=>go(i)}>${ic}<br/>${n}</button>`)}</nav></div>`;
+}
+document.head.insertAdjacentHTML('beforeend',`<style>.hero{background:linear-gradient(135deg,var(--soft),var(--card));border-radius:24px;padding:18px}.av{width:60px;height:60px;border-radius:50%;object-fit:cover;background:var(--g);color:var(--on);display:grid;place-items:center;font-size:24px}.task.work{border-inline-start:5px solid #5b7fc7}.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.grid button{padding:4px 0}.duo{display:grid;grid-template-columns:1fr 1fr;gap:8px}.duo .card{margin:0;text-align:start}progress{width:100%;accent-color:var(--g)}select,.card input[type=text]{margin:0 0 8px 6px}nav button{font-size:.68rem;min-width:0}</style>`);
+const overl=(t,all)=>all.filter(y=>y.id!==t.id&&y.day===t.day&&!y.done&&mins(y.time)<mins(t.time)+t.dur&&mins(t.time)<mins(y.time)+y.dur);
+const line=t=>fa(t.time)+'  '+t.title;
+const schedule=(tasks,k)=>'برنامه‌ی '+faDate(k)+':\n'+(tasks.filter(t=>t.day===k).sort((a,b)=>mins(a.time)-mins(b.time)).map(line).join('\n')||'خالی است.');
+const kindOf=t=>t.kind||(t.fixed?'جلسه':'کار');
+function Box({head,items,fields,blank,text,save,del}){
+ const[f,setF]=useState(null);
+ return html`<div><h2>${head}</h2>${items.map(i=>html`<div class="task" key=${i.id}><span class="grow">${text(i)}</span><button onClick=${()=>setF({...i})}>ویرایش</button><button onClick=${()=>{del(i);setF(null)}}>حذف</button></div>`)}
+ ${f?html`<div class="card">${fields.map(([k,l,type])=>html`<label key=${k}><small>${l}</small> ${Array.isArray(type)?html`<select value=${f[k]} onChange=${e=>setF({...f,[k]:k==='dur'?+e.target.value:e.target.value})}>${type.map(o=>html`<option key=${o} value=${o}>${fa(o)}</option>`)}</select>`:html`<input type=${type||'text'} name=${k} value=${f[k]||''} onInput=${e=>setF({...f,[k]:e.target.value})}/>`}</label>`)}
+ <div class="row"><button class="pri" onClick=${()=>{if(!(f.title||f.name||'').trim())return;if(fields.some(x=>x[0]==='day')&&(!f.day||!f.time))return;save(f);setF(null)}}>ذخیره</button><button onClick=${()=>setF(null)}>انصراف</button></div></div>`:html`<button class="add" onClick=${()=>setF({...blank})}>+ افزودن</button>`}</div>`;
+}
+function Work({d,set,go}){
+ const ro=d.ro||{},projects=ro.projects||[],setRo=p=>set(x=>({...x,ro:{...x.ro,...p}}));
+ const upcoming=d.tasks.filter(t=>isWork(t)&&t.day>=dayKey()).sort((a,b)=>(a.day+a.time).localeCompare(b.day+b.time));
+ const list=k=>upcoming.filter((t,i)=>kindOf(t)===k&&(!t.series||upcoming.findIndex(y=>y.series===t.series)===i));
+ const rest=(x,i)=>x.tasks.filter(t=>i.series?!(t.series===i.series&&t.day>=i.day):t.id!==i.id);
+ const save=kind=>f=>set(x=>{const old=x.tasks.find(t=>t.id===f.id),weekly=f.repeat==='هفتگی',series=weekly?(f.series||uid()):null;
+  const item={...f,id:f.id||uid(),kind,work:true,fixed:kind!=='کار',dur:f.dur||60,series};
+  const made=weekly?[0,1,2,3,4,5,6,7].map(n=>({...item,id:n?uid():item.id,day:addDays(item.day,7*n),done:n?false:item.done})):[item];
+  return {...x,tasks:[...(old?rest(x,old):x.tasks),...made]}});
+ const box=(head,kind)=>html`<${Box} head=${head} items=${list(kind)} text=${t=>html`${t.title}<br/><small>${faDate(t.day)}، ${fa(t.time)}${t.series?'، هفتگی':''}</small>`}
+  fields=${[['title','عنوان'],['day','تاریخ','date'],['time','ساعت','time'],['dur','مدت (دقیقه)',[30,60,90,120]],...(kind==='جلسه'?[['repeat','تکرار',['یک‌بار','هفتگی']]]:[])]}
+  blank=${{title:'',day:dayKey(),time:'10:00',dur:60,repeat:'یک‌بار',done:false,pri:'متوسط'}} save=${save(kind)} del=${i=>set(x=>({...x,tasks:rest(x,i)}))}/>`;
+ const up=(key,f)=>set(x=>{const l=(key==='contacts'?x.contacts:x.ro&&x.ro.projects)||[],n=f.id?l.map(i=>i.id===f.id?f:i):[...l,{...f,id:uid()}];return key==='contacts'?{...x,contacts:n}:{...x,ro:{...x.ro,projects:n}}});
+ return html`<main><button onClick=${()=>go(0)}>بازگشت</button><h1>کار من در روشانو</h1><small>فضای شخصی تو؛ بدون مدیر، نظارت یا اشتراک‌گذاری. داده‌ها فقط در همین مرورگر می‌مانند و هنوز ورود با رمز وجود ندارد.</small>
+ <div class="card"><b>پروفایل کاری</b><input type="text" name="job" placeholder="عنوان شغلی" value=${ro.title||''} onInput=${e=>setRo({title:e.target.value})}/><textarea placeholder="مسئولیت‌ها" value=${ro.duties||''} onInput=${e=>setRo({duties:e.target.value})}></textarea></div>
+ ${box('کارهای من','کار')}
+ <${Box} head="پروژه‌ها" items=${projects} text=${p=>p.title+' — '+p.status} fields=${[['title','نام پروژه'],['status','وضعیت',['در جریان','متوقف','تمام‌شده']]]} blank=${{title:'',status:'در جریان'}} save=${f=>up('projects',f)} del=${p=>setRo({projects:projects.filter(i=>i.id!==p.id)})}/>
+ ${box('جلسه‌ها و قرارها','جلسه')}${box('رویدادها و تاریخ‌های مهم','رویداد')}
+ <${Box} head="همکاران" items=${(d.contacts||[]).filter(c=>c.group==='کاری')} text=${c=>[c.name,c.role,c.phone].filter(Boolean).join('، ')} fields=${[['name','نام'],['role','سمت'],['phone','تلفن']]} blank=${{name:'',role:'',phone:'',group:'کاری'}} save=${f=>up('contacts',f)} del=${c=>set(x=>({...x,contacts:x.contacts.filter(i=>i.id!==c.id)}))}/></main>`;
+}
+function RoCard({d,go}){
+ const next=d.tasks.filter(t=>isWork(t)&&!t.done&&t.day>=dayKey()).sort((a,b)=>(a.day+a.time).localeCompare(b.day+b.time))[0];
+ return html`<button class="card ro" onClick=${()=>go(7)}><b>کار من در روشانو</b><br/><small>${next?'بعدی: '+next.title+'، '+faDate(next.day)+' '+fa(next.time):'کار و جلسه‌ی پیش رویی ثبت نشده'}</small></button>`;
+}
+document.head.insertAdjacentHTML('beforeend','<style>.ro{width:100%;text-align:start;border-inline-start:5px solid #5b7fc7}label{display:block}.add{margin:4px 0}</style>');
+const AI=(window.claude&&window.claude.use)?window.claude.use('sample'):Promise.resolve(null);
+const RULES=`You are LifePilot, a warm personal planning assistant. The company name is always written «روشانو» in Persian. Understand free-form Persian or English: casual, indirect, incomplete, follow-ups. Reply in the user's language, briefly.
+Not every message is a command: for feelings, chat, questions or advice, just answer (you may offer help) with no actions.
+Use only tasks in DATA and their ids. Never invent existing tasks, times or completed actions. If which task, day or intent is unclear, ask one natural question and return no actions.
+Your actions are only PROPOSALS; the app asks the user to confirm. Never say something is done. Weekend (آخر هفته) in Iran is Thursday/Friday. For rest, busy days or reorganizing, use real free slots, do not overlap, do not move fixed items unless the user asked. New sessions are "add". You cannot send messages/SMS, set reminders or edit contacts, journal or profile; say so.
+Return ONLY JSON: {"reply":string,"intent":"chat|feeling|question|add|change|reorganize|info","needs_clarification":boolean,"decision":null|"approve"|"reject","actions":[{"type":"add","title":string,"date":"YYYY-MM-DD","time":"HH:MM","dur":minutes,"priority":"کم"|"متوسط"|"بالا","fixed":boolean,"work":boolean}|{"type":"update","id":string,"date"?,"time"?,"dur"?,"priority"?,"title"?,"done"?:boolean}|{"type":"delete","id":string}],"remember":[short facts the user newly gave that matter for later planning]}
+"decision" is only for a message that accepts or rejects the PENDING proposal unchanged; then actions=[]. If they modify it, return the full new set of actions.`;
+function prompt(x){
+ const now=new Date(),dates=Array.from({length:15},(_,i)=>{const k=addDays(dayKey(),i);return k+' '+new Date(k+'T12:00').toLocaleDateString('en-US',{weekday:'long'})+' = '+faDate(k)});
+ const data={now:now.toTimeString().slice(0,5),today:dayKey(),dates,energy:x.energy,style:x.user.style,hours:x.user.hours,priorities:x.user.priorities,notes:x.notes||[],activities:(x.life||LIFE).map(a=>[a.cat,a.title,a.status]),
+  tasks:x.tasks.filter(t=>t.day>=addDays(dayKey(),-1)).sort((a,b)=>(a.day+a.time).localeCompare(b.day+b.time)).slice(0,120).map(t=>({id:t.id,title:t.title,date:t.day,time:t.time,dur:t.dur,priority:t.pri,fixed:t.fixed,work:isWork(t),done:t.done}))};
+ const msgs=[{role:'user',content:RULES+'\nDATA: '+JSON.stringify(data)}];
+ for(const m of x.chat.slice(-14)){const role=m.me?'user':'assistant',c=m.text+(m.act&&m.act.type==='ai'?'\n[PENDING proposal: '+JSON.stringify(m.act.list)+']':''),last=msgs[msgs.length-1];if(last.role===role)last.content+='\n\n'+c;else msgs.push({role,content:c})}
+ return msgs;
+}
+const isDate=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&!isNaN(new Date(s+'T12:00')),isTime=s=>/^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+/* turn model output into checked changes; any invalid item rejects the whole set */
+function build(list,x){
+ return list.map(a=>{
+  const old=a.type==='add'?null:x.tasks.find(t=>t.id===a.id);
+  if(!['add','update','delete'].includes(a.type)||(a.type!=='add'&&!old))throw 0;
+  if(a.type==='delete')return {type:'delete',old};
+  const p={};if(a.title)p.title=String(a.title);if(a.date!=null)p.day=a.date;if(a.time!=null)p.time=a.time;if(a.dur!=null)p.dur=+a.dur;if(a.priority in PR)p.pri=a.priority;if(typeof a.done==='boolean')p.done=a.done;
+  if((p.day&&(!isDate(p.day)||(p.day<dayKey()&&p.day!==old?.day)))||(p.time&&!isTime(p.time))||(p.dur!==undefined&&!(p.dur>=5&&p.dur<=720)))throw 0;
+  if(a.type==='add'){if(!p.title||!p.day||!p.time)throw 0;return {type:'add',next:{id:uid(),dur:60,pri:'متوسط',done:false,...p,fixed:!!a.fixed,work:!!a.work}}}
+  return {type:'update',old,next:{...old,...p}};
+ });
+}
+const run=(ch,tasks)=>ch.reduce((l,c)=>c.type==='add'?[...l,c.next]:c.type==='delete'?l.filter(t=>t.id!==c.old.id):l.map(t=>t.id===c.old.id?c.next:t),tasks);
+const when=t=>faDate(t.day)+' '+fa(t.time)+' ('+fa(t.dur)+' دقیقه)';
+function preview(ch,x){
+ const after=run(ch,x.tasks);
+ return ch.map(c=>{const t=c.next||c.old,fx=(c.old||t).fixed?'⚠ قرار ثابت: ':'';
+  if(c.type==='delete')return fx+'حذف «'+t.title+'»، '+when(t);
+  const clash=t.done?[]:overl(t,after);
+  return fx+(c.type==='add'?'افزودن «'+t.title+'»: '+when(t):'تغییر «'+c.old.title+'»: '+when(c.old)+' ← '+when(t)+(t.title!==c.old.title?'، نام جدید: '+t.title:'')+(t.pri!==c.old.pri?'، اولویت '+t.pri:'')+(t.done!==c.old.done?(t.done?'، انجام‌شده':'، انجام‌نشده'):''))+(clash.length?'\n   تداخل با: '+clash.map(line).join('، '):'');
+ }).join('\n');
+}
+const closeAll=chat=>chat.map(m=>m.act?{...m,act:null}:m);
+const say=(x,text,extra)=>({...x,chat:[...x.chat,{id:uid(),text,...extra}]});
+function commit(x,m){
+ const ch=m.act.ch;
+ if(ch.some(c=>c.old&&JSON.stringify(x.tasks.find(t=>t.id===c.old.id))!==JSON.stringify(c.old)))return say({...x,chat:closeAll(x.chat)},'برنامه از زمان پیشنهاد تغییر کرده؛ چیزی عوض نشد. دوباره بگو تا پیشنهاد تازه بدهم.');
+ const tasks=run(ch,x.tasks),ds=[...new Set(ch.flatMap(c=>[c.old?.day,c.next?.day]).filter(Boolean))].sort();
+ return say({...x,tasks,chat:closeAll(x.chat)},'انجام شد:\n'+preview(ch,x)+'\n\n'+ds.map(k=>schedule(tasks,k)).join('\n\n'));
+}
+function receive(x,r){
+ const pend=[...x.chat].reverse().find(m=>m.act&&m.act.type==='ai');
+ const notes=(Array.isArray(r.remember)?r.remember:[]).filter(n=>typeof n==='string'&&!(x.notes||[]).includes(n));
+ if(notes.length)x={...x,notes:[...(x.notes||[]),...notes].slice(-20)};
+ if(pend&&r.decision==='reject')return say({...x,chat:closeAll(x.chat)},String(r.reply||'باشه، چیزی تغییر نکرد.'));
+ if(pend&&r.decision==='approve'){
+  if(pend.act.ch.some(c=>c.type==='delete'||c.old?.fixed))return say(x,'چون حذف یا قرار ثابت در میان است، لطفاً دکمه‌ی «تأیید» بالا را بزن. هنوز چیزی تغییر نکرده.');
+  return commit(x,pend);
+ }
+ const list=Array.isArray(r.actions)?r.actions:[];
+ if(!list.length)return say(x,String(r.reply||'متوجه نشدم؛ می‌شود بیشتر توضیح بدهی؟'));
+ let ch;try{ch=build(list,x)}catch(e){return say(x,'پیشنهادی ساخته شد که با برنامه‌ی تو جور درنمی‌آمد؛ چیزی تغییر نکرد. لطفاً دقیق‌تر بگو.')}
+ return say({...x,chat:closeAll(x.chat)},String(r.reply||'')+'\n\nپیشنهاد (هنوز اعمال نشده):\n'+preview(ch,x),{act:{type:'ai',ch,list}});
+}
+function Chat({d,set,go}){
+ const[q,setQ]=useState(''),[busy,setBusy]=useState(false),[mic,setMic]=useState(''),[ai,setAi]=useState(),end=useRef(),rec=useRef();
+ useEffect(()=>{AI.then(f=>setAi(()=>f),()=>setAi(null));return()=>rec.current&&rec.current.abort()},[]);
+ useEffect(()=>{end.current.scrollIntoView({block:'end'})},[d.chat.length,busy]);
+ const send=async s=>{
+  if(!s.trim()||busy||!ai)return;
+  const next={...d,chat:[...d.chat,{id:uid(),me:true,text:s}]};
+  set(x=>({...x,chat:next.chat}));setQ('');setMic('');setBusy(true);
+  try{const r=await ai.json(prompt(next),{modelTier:'default',cache:false});set(x=>receive(x,r))}
+  catch(e){const c=e&&e.code;set(x=>say(x,(c==='rate_limited'?'به سقف استفاده رسیدی؛ کمی بعد دوباره بفرست.':c==='not_granted'?'اجازه‌ی استفاده از هوش مصنوعی داده نشده است.':'پاسخی از هوش مصنوعی نرسید.')+' چیزی در برنامه تغییر نکرد.'));setQ(s)}
+  setBusy(false);
+ };
+ const listen=()=>{const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return setMic('مرورگر تو تشخیص گفتار ندارد. لطفاً تایپ کن.');const r=rec.current=new R();r.lang='fa-IR';r.onresult=e=>{setQ(e.results[0][0].transcript);setMic('متن را بررسی و ارسال کن.')};r.onerror=()=>setMic('صدا دریافت نشد؛ شاید دسترسی میکروفون مسدود است.');try{r.start();setMic('در حال شنیدن…')}catch(e){setMic('میکروفون شروع نشد.')}};
+ return html`<main><h1>گفت‌وگو</h1><small>با هوش مصنوعی Claude. پیام‌ها، برنامه و علاقه‌مندی‌هایت برای پاسخ‌دادن به آن فرستاده می‌شود؛ دفتر روزانه و مخاطبین فرستاده نمی‌شوند.</small>
+ ${ai===null&&html`<p class="card warn">هوش مصنوعی در این نما در دسترس نیست. برنامه را از لینک آن در claude.ai و با حساب خودت باز کن.</p>`}
+ ${(d.notes||[]).length>0&&html`<div class="card"><small>در نظر می‌گیرم: ${d.notes.join('؛ ')}</small><br/><button onClick=${()=>set(x=>({...x,notes:[]}))}>فراموش کن</button></div>`}
+ <div class="msg">سلام ${d.user.name}! هر چه در ذهنت هست، راحت بگو.</div>
+ ${d.chat.map(m=>html`<div key=${m.id}><div class=${'msg'+(m.me?' me':'')}>${m.text}</div>${m.act&&m.act.type==='ai'&&html`<div class="row"><button class="pri" onClick=${()=>set(x=>commit(x,m))}>تأیید</button><button onClick=${()=>set(x=>say({...x,chat:closeAll(x.chat)},'باشه، چیزی تغییر نکرد.'))}>نه، ممنون</button></div>`}</div>`)}
+ ${busy&&html`<div class="msg">در حال فکر کردن…</div>`}<p>${mic}</p>
+ <div class="row">${['امروز انرژی ندارم','فردا چه خبر است؟'].map(s=>html`<button key=${s} class="sel" disabled=${busy||!ai} onClick=${()=>send(s)}>${s}</button>`)}</div>
+ <div class="row" style=${{marginTop:8,scrollMarginBottom:90}} ref=${end}><button aria-label="گفتن با صدا" onClick=${listen}>🎤</button><input type="text" class="grow" style=${{width:'auto'}} value=${q} placeholder="پیامت را بنویس…" onInput=${e=>setQ(e.target.value)} onKeyDown=${e=>e.key==='Enter'&&!e.nativeEvent.isComposing&&send(q)}/><button class="pri" disabled=${busy||!ai} onClick=${()=>send(q)}>ارسال</button></div></main>`;
+}
+ReactDOM.createRoot(document.getElementById('app')).render(html`<${App}/>`);
+</script></body></html>
